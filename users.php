@@ -1,0 +1,33 @@
+<?php
+require_once __DIR__ . '/includes/functions.php';
+require_role(['owner']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    if (($_POST['action'] ?? '') === 'create')
+        q("INSERT INTO users (username, password_hash, full_name, role, must_change_password) VALUES (?,?,?,?,1)",
+          [trim($_POST['username']), password_hash($_POST['password'], PASSWORD_BCRYPT), $_POST['full_name'], $_POST['role']]);
+    if (($_POST['action'] ?? '') === 'toggle') q("UPDATE users SET active=1-active WHERE id=? AND role<>'owner'", [(int)$_POST['id']]);
+    if (($_POST['action'] ?? '') === 'delete') q("DELETE FROM users WHERE id=? AND role<>'owner'", [(int)$_POST['id']]);
+    log_activity('users_changed'); flash(t('saved')); redirect('users.php');
+}
+$rows = all_rows("SELECT id, username, full_name, role, active, created_at FROM users ORDER BY id");
+$pageTitle = t('users'); require __DIR__ . '/includes/header.php';
+?>
+<div class="card"><table>
+<tr><th><?= e(t('username')) ?></th><th><?= e(t('name')) ?></th><th><?= e(t('role')) ?></th><th><?= e(t('status')) ?></th><th></th></tr>
+<?php foreach ($rows as $u): ?><tr><td><?= e($u['username']) ?></td><td><?= e($u['full_name']) ?></td>
+<td><?= e(t($u['role'])) ?></td><td><span class="pill <?= $u['active']?'approved':'rejected' ?>"><?= e(t($u['active']?'active':'inactive')) ?></span></td>
+<td><?php if ($u['role'] !== 'owner'): ?>
+<form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn ghost sm">⏻</button></form>
+<form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn red sm" data-confirm="<?= e(t('confirm_delete')) ?>"><?= e(t('delete')) ?></button></form>
+<?php endif; ?></td></tr><?php endforeach; ?></table></div>
+<div class="card" style="margin-top:18px"><h3><?= e(t('add')) ?> — <?= e(t('users')) ?></h3>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="create">
+<div class="grid two">
+<div><label><?= e(t('username')) ?></label><input name="username" required></div>
+<div><label><?= e(t('name')) ?></label><input name="full_name" required></div>
+<div><label><?= e(t('password')) ?></label><input name="password" type="password" required minlength="8"></div>
+<div><label><?= e(t('role')) ?></label><select name="role">
+<option value="doctor"><?= e(t('doctor')) ?></option><option value="secretary"><?= e(t('secretary')) ?></option><option value="owner"><?= e(t('owner')) ?></option></select></div>
+</div><button class="btn"><?= e(t('add')) ?></button></form></div>
+<?php require __DIR__ . '/includes/footer.php'; ?>

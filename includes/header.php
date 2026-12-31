@@ -7,7 +7,7 @@ $page = basename($_SERVER['SCRIPT_NAME']);
 $nav = [
  ['dashboard.php','🏠',t('dashboard')],['appointments.php','📅',t('appointments')],
  ['approvals.php','✅',t('approvals')],['patients.php','🧑',t('patients')],
- ['payments.php','💰',t('payments')],['doctors.php','🦷',t('doctors')],
+ ['payments.php','💰',t('payments')],['reminders.php','🔔',t('reminders')],['doctors.php','🦷',t('doctors')],
  ['services.php','✨',t('services')],['reports.php','📊',t('reports')],
  ['users.php','👥',t('users')],['activity.php','📜',t('activity')],
  ['backup.php','💾',t('backup')],['settings.php','⚙️',t('settings')],

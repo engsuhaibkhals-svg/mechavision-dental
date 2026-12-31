@@ -10,7 +10,8 @@ function telegram_configured(): bool {
     return setting('telegram_bot_token') !== '' && setting('telegram_chat_id') !== '';
 }
 /** Send a notification. If no token configured, logs as pending and returns false. */
-function telegram_notify(string $text, ?array $inlineKeyboard = null, ?string $chatId = null): bool {
+function telegram_notify(string $text, ?array $inlineKeyboard = null, ?string $chatId = null, ?string $event = null): bool {
+    if ($event !== null && setting('tg_notify_' . $event, '1') === '0') return false;
     $token = setting('telegram_bot_token');
     $chat = $chatId ?: setting('telegram_chat_id');
     $status = 'pending'; $ok = false;

@@ -51,3 +51,21 @@ function require_role(array $roles): array {
     if (!in_array($u['role'], $roles, true)) { http_response_code(403); exit('Forbidden'); }
     return $u;
 }
+function avatar_initials(string $name): string {
+    $parts = preg_split('/\s+/u', trim($name)) ?: [];
+    $ini = '';
+    foreach (array_slice($parts, 0, 2) as $w) $ini .= mb_substr($w, 0, 1);
+    return $ini !== '' ? mb_strtoupper($ini) : '?';
+}
+function doctor_color(?int $id): string {
+    $colors = ['#14b8a6','#e11d2e','#8b5cf6','#f59e0b','#3b82f6','#ec4899','#22c55e','#f97316'];
+    return $colors[abs((int)$id) % count($colors)];
+}
+function empty_state(string $icon = '🦷'): string {
+    return '<div class="empty"><span class="big">' . $icon . '</span><b>' . e(t('empty_title')) . '</b><br>' . e(t('empty_text')) . '</div>';
+}
+function patient_balance(int $patientId): float {
+    $treat = (float)(one("SELECT COALESCE(SUM(price),0) s FROM treatments WHERE patient_id=?", [$patientId])['s'] ?? 0);
+    $paid  = (float)(one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE patient_id=?", [$patientId])['s'] ?? 0);
+    return $treat - $paid;
+}

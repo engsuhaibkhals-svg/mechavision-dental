@@ -116,7 +116,9 @@ VALUES ('admin', '$2y$10$Xv93CNTA1RD7qKHmFhSkDOL3D/oygJ4K6jU/CyxlkYrjWEjWv7is2',
 
 INSERT IGNORE INTO settings (skey, svalue) VALUES
 ('clinic_name','Mechavision Dental'), ('clinic_phone',''), ('currency','IQD'),
-('working_hours','09:00–17:00'), ('telegram_bot_token',''), ('telegram_chat_id','');
+('working_hours','09:00–17:00'), ('telegram_bot_token',''), ('telegram_chat_id',''),
+('tg_notify_appointment','1'), ('tg_notify_approval','1'), ('tg_notify_patient','1'),
+('tg_notify_payment','1'), ('tg_notify_receipt','1');
 
 -- Demo data (deletable from the panel)
 INSERT INTO doctors (name, specialty, phone, working_hours) VALUES

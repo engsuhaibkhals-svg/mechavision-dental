@@ -15,8 +15,8 @@ $pageTitle = t('users'); require __DIR__ . '/includes/header.php';
 ?>
 <div class="card"><table>
 <tr><th><?= e(t('username')) ?></th><th><?= e(t('name')) ?></th><th><?= e(t('role')) ?></th><th><?= e(t('status')) ?></th><th></th></tr>
-<?php foreach ($rows as $u): ?><tr><td><?= e($u['username']) ?></td><td><?= e($u['full_name']) ?></td>
-<td><?= e(t($u['role'])) ?></td><td><span class="pill <?= $u['active']?'approved':'rejected' ?>"><?= e(t($u['active']?'active':'inactive')) ?></span></td>
+<?php foreach ($rows as $u): ?><tr><td><span class="row-flex"><span class="avatar"><?= e(avatar_initials($u['full_name'])) ?></span><?= e($u['username']) ?></span></td><td><?= e($u['full_name']) ?></td>
+<td><span class="pill <?= $u['role']==='owner'?'pending':'approved' ?>"><?= e(t($u['role'])) ?></span></td><td><span class="pill <?= $u['active']?'approved':'rejected' ?>"><?= e(t($u['active']?'active':'inactive')) ?></span></td>
 <td><?php if ($u['role'] !== 'owner'): ?>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn ghost sm">⏻</button></form>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn red sm" data-confirm="<?= e(t('confirm_delete')) ?>"><?= e(t('delete')) ?></button></form>

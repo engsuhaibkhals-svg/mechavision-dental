@@ -30,7 +30,7 @@ $pageTitle = t('reports'); require __DIR__ . '/includes/header.php';
 <div class="grid two">
 <div class="card"><h3><?= e(t('daily_revenue')) ?> (30 <?= e(t('day')) ?>)</h3>
 <?php foreach ($daily as $r): ?><div class="bar-row"><span><?= e($r['d']) ?></span><div class="bar"><i style="width:<?= round($r['s']/$max*100) ?>%"></i></div><b><?= money($r['s']) ?></b></div><?php endforeach; ?>
-<?php if (!$daily): ?><p class="muted"><?= e(t('no_data')) ?></p><?php endif; ?></div>
+<?php if (!$daily): ?><?= empty_state('📊') ?><?php endif; ?></div>
 <div class="card"><h3><?= e(t('revenue_month')) ?></h3><table>
 <tr><th><?= e(t('month')) ?></th><th><?= e(t('total')) ?></th></tr>
 <?php foreach ($monthly as $r): ?><tr><td><?= e($r['m']) ?></td><td><?= money($r['s']) ?></td></tr><?php endforeach; ?></table>

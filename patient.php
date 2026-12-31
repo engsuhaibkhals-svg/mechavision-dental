@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           [$id, (float)$_POST['amount'], $_POST['method'] ?? 'cash', $_POST['notes'] ?? '']);
         $payId = (int)db()->lastInsertId();
         log_activity('payment_recorded', "{$p['name']} " . money($_POST['amount']));
-        telegram_notify("💰 <b>Payment received</b>\nPatient: {$p['name']}\nAmount: " . money($_POST['amount']) . "\nReceipt: #$payId");
+        telegram_notify("💰 <b>Payment received</b>\nPatient: {$p['name']}\nAmount: " . money($_POST['amount']) . "\nReceipt: #$payId", null, null, 'payment');
         flash(t('saved'));
     }
     redirect('patient.php?id=' . $id);
@@ -42,11 +42,15 @@ $services = all_rows("SELECT id,name,price FROM services WHERE active=1");
 $pageTitle = t('patient_file') . ' — ' . $p['name']; require __DIR__ . '/includes/header.php';
 ?>
 <div class="grid two">
-<div class="card"><h3><?= e($p['name']) ?></h3>
+<div class="card"><div class="row-flex"><span class="avatar" style="width:58px;height:58px;font-size:22px"><?= e(avatar_initials($p['name'])) ?></span>
+<div><h3 style="margin:0"><?= e($p['name']) ?></h3><span class="muted">#<?= $p['id'] ?> · <?= e(t('created')) ?> <?= e(substr($p['created_at'],0,10)) ?></span></div>
+<button class="btn ghost sm no-print" style="margin-inline-start:auto" onclick="window.print()">🖨️ <?= e(t('print_file')) ?></button></div>
 <p class="muted">📞 <?= e($p['phone']) ?> · <?= e(t('age')) ?>: <?= e($p['age']) ?> · <?= e($p['address']) ?><br>
 ⚠️ <?= e(t('allergies')) ?>: <?= e($p['allergies'] ?: '—') ?><br><?= e($p['medical_notes']) ?></p>
+<h4 style="margin-bottom:4px">💰 <?= e(t('balance_summary')) ?></h4>
+<div class="balance-bar"><i style="width:<?= $totalTreat > 0 ? min(100, round($totalPaid/$totalTreat*100)) : 100 ?>%"></i></div>
 <p><b><?= e(t('total')) ?>:</b> <?= money($totalTreat) ?> · <b><?= e(t('paid')) ?>:</b> <?= money($totalPaid) ?> ·
-<b><?= e(t('remaining')) ?>:</b> <?= money($totalTreat - $totalPaid) ?></p>
+<b><?= e(t('remaining')) ?>:</b> <?php if ($totalTreat-$totalPaid > 0): ?><span class="pill debt"><?= money($totalTreat-$totalPaid) ?></span><?php else: ?><span class="pill nodebt"><?= e(t('no_debt')) ?></span><?php endif; ?></p>
 <details><summary><?= e(t('edit')) ?></summary>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="update">
 <label><?= e(t('name')) ?></label><input name="name" value="<?= e($p['name']) ?>" required>
@@ -62,18 +66,25 @@ $pageTitle = t('patient_file') . ' — ' . $p['name']; require __DIR__ . '/inclu
 <button class="btn"><?= e(t('save')) ?></button></form></details></div>
 
 <div class="card"><h3>🦷 <?= e(t('dental_chart')) ?></h3>
+<div class="teeth-label"><?= e(t('upper_teeth')) ?> 1–16</div>
 <div class="teeth">
-<?php for ($n=1;$n<=32;$n++): $st = $teeth[$n] ?? 'healthy'; ?>
-<button type="button" class="tooth <?= e($st) ?>" data-patient="<?= $id ?>" data-tooth="<?= $n ?>" data-status="<?= e($st) ?>" title="<?= e(t($st)) ?>"><?= $n ?></button>
+<?php for ($n=1;$n<=16;$n++): $st = $teeth[$n] ?? 'healthy'; ?>
+<button type="button" class="tooth <?= e($st) ?>" data-patient="<?= $id ?>" data-tooth="<?= $n ?>" data-status="<?= e($st) ?>" title="<?= $n ?> · <?= e(t($st)) ?>"><?= $n ?></button>
+<?php endfor; ?></div>
+<div class="teeth-label"><?= e(t('lower_teeth')) ?> 17–32</div>
+<div class="teeth">
+<?php for ($n=17;$n<=32;$n++): $st = $teeth[$n] ?? 'healthy'; ?>
+<button type="button" class="tooth <?= e($st) ?>" data-patient="<?= $id ?>" data-tooth="<?= $n ?>" data-status="<?= e($st) ?>" title="<?= $n ?> · <?= e(t($st)) ?>"><?= $n ?></button>
 <?php endfor; ?></div>
 <div class="legend">
 <?php foreach (['healthy'=>'#e5e7eb','caries'=>'#fbbf24','filled'=>'#60a5fa','crown'=>'#facc15','root_canal'=>'#fb7185','implant'=>'#a78bfa','extracted'=>'#374151'] as $k=>$c): ?>
 <span><i class="dot" style="background:<?= $c ?>"></i><?= e(t($k)) ?></span><?php endforeach; ?>
-</div><p class="muted"><?= e(t('tooth')) ?>: click to change status — saved automatically.</p></div>
+</div><p class="muted">👆 <?= e(t('click_tooth')) ?></p></div>
 </div>
 
 <div class="grid two" style="margin-top:18px">
-<div class="card"><h3><?= e(t('treatments')) ?></h3>
+<div class="card"><h3>🦷 <?= e(t('treatments_timeline')) ?></h3>
+<?php if (!$treatments): ?><?= empty_state('🦷') ?><?php endif; ?>
 <table><tr><th><?= e(t('date')) ?></th><th><?= e(t('service')) ?></th><th><?= e(t('tooth')) ?></th><th><?= e(t('price')) ?></th></tr>
 <?php foreach ($treatments as $tr): ?><tr><td><?= e(substr($tr['created_at'],0,10)) ?></td><td><?= e($tr['sname'] ?: $tr['description']) ?></td>
 <td><?= e($tr['tooth_number']) ?></td><td><?= money($tr['price']) ?></td></tr><?php endforeach; ?></table>
@@ -87,7 +98,8 @@ $pageTitle = t('patient_file') . ' — ' . $p['name']; require __DIR__ . '/inclu
 <label><?= e(t('description')) ?></label><input name="description">
 <button class="btn"><?= e(t('add_treatment')) ?></button></form></div>
 
-<div class="card"><h3><?= e(t('payments')) ?></h3>
+<div class="card"><h3>💰 <?= e(t('payments')) ?></h3>
+<?php if (!$payments): ?><?= empty_state('💰') ?><?php endif; ?>
 <table><tr><th><?= e(t('date')) ?></th><th><?= e(t('amount')) ?></th><th><?= e(t('method')) ?></th><th></th></tr>
 <?php foreach ($payments as $pay): ?><tr><td><?= e(substr($pay['created_at'],0,10)) ?></td><td><?= money($pay['amount']) ?></td>
 <td><?= e(t($pay['method'])) ?></td><td><a class="btn ghost sm" href="receipt-print.php?id=<?= $pay['id'] ?>" target="_blank">🧾 <?= e(t('receipt')) ?></a></td></tr><?php endforeach; ?></table>

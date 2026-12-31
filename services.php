@@ -14,11 +14,11 @@ $pageTitle = t('services'); require __DIR__ . '/includes/header.php';
 ?>
 <div class="card"><table>
 <tr><th><?= e(t('name')) ?></th><th><?= e(t('description')) ?></th><th><?= e(t('duration')) ?></th><th><?= e(t('price')) ?></th><th></th></tr>
-<?php foreach ($rows as $s): ?><tr><td><b><?= e($s['name']) ?></b></td><td><?= e($s['description']) ?></td>
+<?php foreach ($rows as $s): ?><tr><td><b>✨ <?= e($s['name']) ?></b></td><td><?= e($s['description']) ?></td>
 <td><?= e($s['duration_min']) ?></td><td><?= money($s['price']) ?></td>
 <td><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $s['id'] ?>">
 <button class="btn red sm" data-confirm="<?= e(t('confirm_delete')) ?>"><?= e(t('delete')) ?></button></form></td></tr><?php endforeach; ?>
-</table></div>
+</table><?php if (!$rows): ?><?= empty_state('✨') ?><?php endif; ?></div>
 <div class="card" style="margin-top:18px"><h3><?= e(t('add')) ?> — <?= e(t('service')) ?></h3>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="create">
 <div class="grid two">

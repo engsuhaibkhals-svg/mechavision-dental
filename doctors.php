@@ -14,7 +14,7 @@ $rows = all_rows("SELECT * FROM doctors ORDER BY name");
 $pageTitle = t('doctors'); require __DIR__ . '/includes/header.php';
 ?>
 <div class="grid two">
-<?php foreach ($rows as $d): ?><div class="card"><h3>🦷 <?= e($d['name']) ?></h3>
+<?php foreach ($rows as $d): ?><div class="card hoverable"><div class="row-flex"><span class="avatar" style="background:<?= doctor_color($d['id']) ?>"><?= e(avatar_initials($d['name'])) ?></span><h3 style="margin:0"><?= e($d['name']) ?></h3></div>
 <p class="muted"><?= e($d['specialty']) ?> · 📞 <?= e($d['phone']) ?><br>🕐 <?= e($d['working_hours']) ?></p>
 <span class="pill <?= $d['active']?'approved':'rejected' ?>"><?= e(t($d['active']?'active':'inactive')) ?></span>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= $d['id'] ?>">
@@ -22,6 +22,7 @@ $pageTitle = t('doctors'); require __DIR__ . '/includes/header.php';
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $d['id'] ?>">
 <button class="btn red sm" data-confirm="<?= e(t('confirm_delete')) ?>"><?= e(t('delete')) ?></button></form></div><?php endforeach; ?>
 </div>
+<?php if (!$rows): ?><div class="card"><?= empty_state('🦷') ?></div><?php endif; ?>
 <div class="card" style="margin-top:18px"><h3><?= e(t('add')) ?> — <?= e(t('doctor')) ?></h3>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="create">
 <div class="grid two">

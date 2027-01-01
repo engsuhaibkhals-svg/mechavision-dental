@@ -69,3 +69,48 @@ function patient_balance(int $patientId): float {
     $paid  = (float)(one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE patient_id=?", [$patientId])['s'] ?? 0);
     return $treat - $paid;
 }
+
+/* ===== v3: multi-clinic + helpers ===== */
+/** Active clinic id. Owner may switch (session); other users are locked to their clinic. */
+function clinic_id(): int {
+    $u = current_user();
+    if (!$u) return (int)($_SESSION['active_clinic'] ?? 1) ?: 1;
+    if (($u['role'] ?? '') === 'owner' && !empty($_SESSION['active_clinic'])) {
+        return (int)$_SESSION['active_clinic'];
+    }
+    return (int)($u['clinic_id'] ?? 1) ?: 1;
+}
+function active_clinic(): ?array {
+    try { return one("SELECT * FROM clinics WHERE id=?", [clinic_id()]); }
+    catch (Throwable $e) { return null; }
+}
+function all_clinics(): array {
+    try { return all_rows("SELECT * FROM clinics WHERE active=1 ORDER BY id"); }
+    catch (Throwable $e) { return []; }
+}
+function whatsapp_link(string $phone, string $text = ''): string {
+    $digits = preg_replace('/\D/', '', $phone);
+    if (str_starts_with($digits, '0')) $digits = '964' . substr($digits, 1); // Iraq default
+    return 'https://wa.me/' . $digits . ($text !== '' ? '?text=' . rawurlencode($text) : '');
+}
+/** Cron secret: generated once and stored in settings; never shipped in files. */
+function cron_secret(): string {
+    $s = setting('cron_secret');
+    if ($s === '') { $s = bin2hex(random_bytes(24)); set_setting('cron_secret', $s); }
+    return $s;
+}
+/** Treatment-plan money + progress math. */
+function plan_stats(array $plan): array {
+    $paid = (float)(one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE plan_id=?", [(int)$plan['id']])['s'] ?? 0);
+    $done = (int)(one("SELECT COUNT(*) c FROM plan_sessions WHERE plan_id=? AND status='done'", [(int)$plan['id']])['c'] ?? 0);
+    $total = max(1, (int)$plan['total_sessions']);
+    return ['paid' => $paid, 'remaining' => max(0.0, (float)$plan['total_price'] - $paid),
+            'sessions_done' => $done, 'sessions_total' => $total,
+            'progress' => (int)round($done / $total * 100)];
+}
+function json_out(array $data, int $code = 200): void {
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}

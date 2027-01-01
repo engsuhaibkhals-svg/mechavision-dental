@@ -129,3 +129,11 @@ tr.drop-over td{background:rgba(20,184,166,.18)}
 .gallery .pdf-thumb{height:110px;display:grid;place-items:center;font-size:42px;background:linear-gradient(135deg,rgba(225,29,46,.14),rgba(20,184,166,.14))}
 .rx-row{margin-bottom:4px}
 @media(max-width:820px){.rx-row{grid-template-columns:1fr 1fr!important}}
+
+/* ===== v5: super admin gold accent ===== */
+.nav a.super-link{border:1px solid rgba(212,175,55,.45);background:linear-gradient(135deg,rgba(212,175,55,.14),transparent)}
+.nav a.super-link.active{background:linear-gradient(135deg,#b8860b,#d4af37);color:#1a1400}
+.gold-card{border:2px solid #d4af37;background:linear-gradient(135deg,rgba(212,175,55,.14),var(--card));margin-bottom:18px}
+.gold-card code{background:rgba(212,175,55,.2);padding:2px 8px;border-radius:8px;font-weight:800}
+.stat.gold .icon{background:linear-gradient(135deg,#b8860b,#d4af37)}
+.pill.gold{background:rgba(212,175,55,.25);color:#8a6d00}

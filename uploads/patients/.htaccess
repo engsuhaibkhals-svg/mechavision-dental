@@ -1,0 +1,8 @@
+# Mechavision Dental: uploaded files must never execute as code.
+php_admin_flag engine off
+RemoveHandler .php .phtml .php3 .php4 .php5 .phps .cgi .pl .asp .aspx .shtml
+RemoveType .php .phtml .php3 .php4 .php5 .phps .cgi .pl .asp .aspx .shtml
+<FilesMatch "\.(php|phtml|phar|cgi|pl|asp|aspx|shtml|html|htm|js)$">
+  Require all denied
+</FilesMatch>
+Options -ExecCGI

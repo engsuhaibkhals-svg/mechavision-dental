@@ -12,14 +12,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $u = one("SELECT * FROM users WHERE username=? AND active=1", [$username]);
         $ok = $u && password_verify($_POST['password'] ?? '', $u['password_hash']);
-        q("INSERT INTO login_attempts (username, ip, success) VALUES (?,?,?)", [$username, $ip, $ok ? 1 : 0]);
+        // Suspended/archived clinic blocks its users at login (superadmin exempt).
+        if ($ok && ($u['role'] ?? '') !== 'superadmin') {
+            try {
+                $cl = one("SELECT status FROM clinics WHERE id=?", [(int)($u['clinic_id'] ?? 1)]);
+                if ($cl && in_array($cl['status'] ?? 'active', ['suspended','archived'], true)) {
+                    q("INSERT INTO login_attempts (username, ip, success) VALUES (?,?,0)", [$username, $ip]);
+                    $error = t('clinic_suspended_msg');
+                    $ok = false; $u = null;
+                }
+            } catch (Throwable $e) {}
+        }
+        if ($u) q("INSERT INTO login_attempts (username, ip, success) VALUES (?,?,?)", [$username, $ip, $ok ? 1 : 0]);
         if ($ok) {
             session_regenerate_id(true);
             $_SESSION['uid'] = (int)$u['id'];
+            try { q("UPDATE users SET last_login=NOW(), login_count=login_count+1 WHERE id=?", [(int)$u['id']]); }
+            catch (Throwable $e) {}
             log_activity('login', $username);
-            redirect(!empty($u['must_change_password']) ? 'change-password.php' : 'dashboard.php');
+            redirect(!empty($u['must_change_password']) ? 'change-password.php'
+                : (($u['role'] ?? '') === 'superadmin' ? 'super.php' : 'dashboard.php'));
         }
-        $error = t('invalid_login');
+        if ($error === '') $error = t('invalid_login');
     }
 }
 ?>

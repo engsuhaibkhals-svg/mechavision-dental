@@ -3,6 +3,7 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/telegram.php';
 require_once __DIR__ . '/includes/booking.php';
+require_once __DIR__ . '/includes/super.php';
 
 $clinicId = max(1, (int)($_GET['clinic'] ?? $_POST['clinic_id'] ?? 1));
 $clinic = null;
@@ -30,7 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ipCount = (int)one("SELECT COUNT(*) c FROM booking_attempts WHERE ip=? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)", [$ip])['c'];
         $phoneCount = $phone !== '' ? (int)one("SELECT COUNT(*) c FROM booking_attempts WHERE phone=? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)", [$phone])['c'] : 0;
     } catch (Throwable $e) {}
-    if (setting('booking_enabled', '1') === '0') {
+    if (setting('booking_enabled', '1') === '0'
+        || in_array($clinic['status'] ?? 'active', ['suspended','archived'], true)
+        || !clinic_feature($clinicId, 'booking')) {
         $error = t('booking_closed');
     } elseif ($honeypot !== '' || $ipCount > 10 || $phoneCount > 5) {
         $error = t('too_many_bookings');

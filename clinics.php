@@ -11,7 +11,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (($_POST['action'] ?? '') === 'switch') {
         $target = (int)$_POST['clinic_id'];
-        if (one("SELECT id FROM clinics WHERE id=? AND active=1", [$target])) {
+        if (one("SELECT id FROM clinics WHERE id=? AND active=1", [$target])
+            || (current_user()['role'] ?? '') === 'superadmin') {
             $_SESSION['active_clinic'] = $target;
             log_activity('clinic_switched', "#$target"); flash(t('saved'));
         }

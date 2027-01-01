@@ -12,7 +12,41 @@ CREATE TABLE IF NOT EXISTS clinics (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(120) NOT NULL, phone VARCHAR(40) DEFAULT '', address VARCHAR(200) DEFAULT '',
   active TINYINT(1) NOT NULL DEFAULT 1,
+  status ENUM('active','suspended','archived') NOT NULL DEFAULT 'active',
+  package_id INT UNSIGNED NULL,
+  package_status ENUM('active','trial') NOT NULL DEFAULT 'active',
+  package_start DATE NULL, package_end DATE NULL,
+  notes VARCHAR(255) DEFAULT '',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Packages (پاکێج) sold to clinics; managed in Super Admin
+CREATE TABLE IF NOT EXISTS packages (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name_ku VARCHAR(120) NOT NULL DEFAULT '', name_ar VARCHAR(120) NOT NULL DEFAULT '',
+  name_en VARCHAR(120) NOT NULL DEFAULT '',
+  price DECIMAL(14,2) NOT NULL DEFAULT 0,
+  duration_months INT NOT NULL DEFAULT 1,
+  max_users INT NOT NULL DEFAULT 0, max_doctors INT NOT NULL DEFAULT 0,
+  feat_telegram TINYINT(1) NOT NULL DEFAULT 1,
+  feat_booking TINYINT(1) NOT NULL DEFAULT 1,
+  feat_inventory TINYINT(1) NOT NULL DEFAULT 1,
+  feat_prescriptions TINYINT(1) NOT NULL DEFAULT 1,
+  feat_reports TINYINT(1) NOT NULL DEFAULT 1,
+  feat_multi_clinic TINYINT(1) NOT NULL DEFAULT 0,
+  active TINYINT(1) NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS subscription_history (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  clinic_id INT UNSIGNED NOT NULL, package_id INT UNSIGNED NULL,
+  action VARCHAR(30) NOT NULL DEFAULT 'assign',
+  start_date DATE NULL, end_date DATE NULL,
+  price DECIMAL(14,2) NOT NULL DEFAULT 0,
+  note VARCHAR(255) DEFAULT '', created_by INT UNSIGNED NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_clinic (clinic_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS users (
@@ -20,10 +54,11 @@ CREATE TABLE IF NOT EXISTS users (
   username VARCHAR(60) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   full_name VARCHAR(120) NOT NULL,
-  role ENUM('owner','doctor','secretary') NOT NULL DEFAULT 'secretary',
+  role ENUM('superadmin','owner','doctor','secretary') NOT NULL DEFAULT 'secretary',
   clinic_id INT UNSIGNED NOT NULL DEFAULT 1,
   active TINYINT(1) NOT NULL DEFAULT 1,
   must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+  last_login TIMESTAMP NULL, login_count INT UNSIGNED NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -106,8 +141,10 @@ CREATE TABLE IF NOT EXISTS settings (
 
 CREATE TABLE IF NOT EXISTS activity_log (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  user_id INT UNSIGNED NULL, action VARCHAR(80) NOT NULL, details VARCHAR(255) DEFAULT '',
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  user_id INT UNSIGNED NULL, clinic_id INT UNSIGNED NULL,
+  action VARCHAR(80) NOT NULL, details VARCHAR(255) DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_clinic_time (clinic_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS telegram_log (
@@ -269,6 +306,14 @@ CREATE TABLE IF NOT EXISTS prescription_items (
 -- Default owner account: username "admin". The password is NOT stored anywhere in
 -- this repository; it is given to the owner privately and must be changed at first login.
 INSERT IGNORE INTO clinics (id, name) VALUES (1, 'Mechavision Dental');
+-- Example packages (edit in Super Admin → Packages). Prices are examples in IQD/month.
+INSERT IGNORE INTO packages (id, name_ku, name_ar, name_en, price, duration_months, max_users, max_doctors,
+  feat_telegram, feat_booking, feat_inventory, feat_prescriptions, feat_reports, feat_multi_clinic, sort) VALUES
+(1,'بنەڕەتی','الأساسية','Basic',50000,1,3,2,0,0,0,0,1,0,1),
+(2,'پرۆ','الاحترافية','Pro',100000,1,10,5,1,1,1,1,1,0,2),
+(3,'پریمیۆم','المميزة','Premium',200000,1,0,0,1,1,1,1,1,1,3);
+-- SUPER ADMIN: after first login, promote your own account in phpMyAdmin:
+-- UPDATE users SET role='superadmin' WHERE username='admin';
 INSERT IGNORE INTO users (username, password_hash, full_name, role, must_change_password)
 VALUES ('admin', '$2y$10$Xv93CNTA1RD7qKHmFhSkDOL3D/oygJ4K6jU/CyxlkYrjWEjWv7is2', 'Clinic Owner', 'owner', 1);
 

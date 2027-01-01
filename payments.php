@@ -1,23 +1,23 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/telegram.php';
-require_login();
+require_login(); $cid = clinic_id();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $pid = (int)$_POST['patient_id'];
-    q("INSERT INTO payments (patient_id, amount, method, notes) VALUES (?,?,?,?)",
-      [$pid, (float)$_POST['amount'], $_POST['method'] ?? 'cash', $_POST['notes'] ?? '']);
+    q("INSERT INTO payments (clinic_id, patient_id, amount, method, notes) VALUES (?,?,?,?,?)",
+      [$cid, $pid, (float)$_POST['amount'], $_POST['method'] ?? 'cash', $_POST['notes'] ?? '']);
     $payId = (int)db()->lastInsertId();
-    $p = one("SELECT name FROM patients WHERE id=?", [$pid]);
+    $p = one("SELECT name FROM patients WHERE id=? AND clinic_id=?", [$pid, $cid]); if (!$p) redirect('payments.php');
     log_activity('payment_recorded', "{$p['name']} " . money($_POST['amount']));
     telegram_notify("💰 <b>Payment received</b>\nPatient: {$p['name']}\nAmount: " . money($_POST['amount']) . "\nReceipt: #$payId", null, null, 'payment');
     flash(t('saved')); redirect('payments.php');
 }
-$rows = all_rows("SELECT pay.*, p.name pname FROM payments pay JOIN patients p ON p.id=pay.patient_id ORDER BY pay.created_at DESC LIMIT 200");
-$debts = all_rows("SELECT p.id, p.name, COALESCE((SELECT SUM(price) FROM treatments WHERE patient_id=p.id),0) - COALESCE((SELECT SUM(amount) FROM payments WHERE patient_id=p.id),0) balance FROM patients p HAVING balance > 0 ORDER BY balance DESC");
-$patients = all_rows("SELECT id,name FROM patients ORDER BY name");
+$rows = all_rows("SELECT pay.*, p.name pname FROM payments pay JOIN patients p ON p.id=pay.patient_id WHERE pay.clinic_id=? ORDER BY pay.created_at DESC LIMIT 200", [$cid]);
+$debts = all_rows("SELECT p.id, p.name, COALESCE((SELECT SUM(price) FROM treatments WHERE patient_id=p.id),0) - COALESCE((SELECT SUM(amount) FROM payments WHERE patient_id=p.id),0) balance FROM patients p WHERE p.clinic_id=? HAVING balance > 0 ORDER BY balance DESC", [$cid]);
+$patients = all_rows("SELECT id,name FROM patients WHERE clinic_id=? ORDER BY name", [$cid]);
 $totalDebt = array_sum(array_column($debts, 'balance'));
-$todayRev = money(one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE DATE(created_at)=CURDATE()")['s']);
+$todayRev = money(one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE DATE(created_at)=CURDATE() AND clinic_id=?", [$cid])['s']);
 $pageTitle = t('payments'); require __DIR__ . '/includes/header.php';
 ?>
 <div class="grid stats" style="margin-bottom:18px">

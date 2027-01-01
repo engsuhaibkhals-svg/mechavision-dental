@@ -1,19 +1,19 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/telegram.php';
-require_login();
+require_login(); $cid = clinic_id();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     if (($_POST['action'] ?? '') === 'create') {
-        q("INSERT INTO patients (name, phone, email, age, gender, address, allergies, medical_notes) VALUES (?,?,?,?,?,?,?,?)",
-          [$_POST['name'], $_POST['phone'] ?? '', $_POST['email'] ?? '', (int)($_POST['age'] ?? 0) ?: null,
+        q("INSERT INTO patients (clinic_id, name, phone, email, age, gender, address, allergies, medical_notes) VALUES (?,?,?,?,?,?,?,?,?)",
+          [$cid, $_POST['name'], $_POST['phone'] ?? '', $_POST['email'] ?? '', (int)($_POST['age'] ?? 0) ?: null,
            $_POST['gender'] ?? '', $_POST['address'] ?? '', $_POST['allergies'] ?? '', $_POST['medical_notes'] ?? '']);
         log_activity('patient_created', $_POST['name']);
         telegram_notify("🧑 <b>New patient</b>\n{$_POST['name']}\n📞 " . ($_POST['phone'] ?? ''), null, null, 'patient');
         flash(t('saved'));
     }
     if (($_POST['action'] ?? '') === 'delete') {
-        q("DELETE FROM patients WHERE id=?", [(int)$_POST['id']]);
+        q("DELETE FROM patients WHERE id=? AND clinic_id=?", [(int)$_POST['id'], $cid]);
         log_activity('patient_deleted', '#' . (int)$_POST['id']); flash(t('deleted'));
     }
     redirect('patients.php');
@@ -21,8 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $search = trim($_GET['q'] ?? '');
 $onlyDebt = isset($_GET['debt']);
 $rows = $search
-  ? all_rows("SELECT * FROM patients WHERE name LIKE ? OR phone LIKE ? ORDER BY name", ["%$search%","%$search%"])
-  : all_rows("SELECT * FROM patients ORDER BY name");
+  ? all_rows("SELECT * FROM patients WHERE clinic_id=? AND (name LIKE ? OR phone LIKE ?) ORDER BY name", [$cid,"%$search%","%$search%"])
+  : all_rows("SELECT * FROM patients WHERE clinic_id=? ORDER BY name", [$cid]);
 foreach ($rows as &$r) $r['balance'] = patient_balance((int)$r['id']);
 unset($r);
 if ($onlyDebt) $rows = array_values(array_filter($rows, fn($r)=>$r['balance'] > 0));

@@ -1,8 +1,8 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/telegram.php';
-require_login();
-$pay = one("SELECT pay.*, p.name pname, p.phone FROM payments pay JOIN patients p ON p.id=pay.patient_id WHERE pay.id=?", [(int)($_GET['id'] ?? 0)]);
+require_login(); $cid = clinic_id();
+$pay = one("SELECT pay.*, p.name pname, p.phone FROM payments pay JOIN patients p ON p.id=pay.patient_id WHERE pay.id=? AND pay.clinic_id=?", [(int)($_GET['id'] ?? 0), $cid]);
 if (!$pay) { http_response_code(404); exit('Receipt not found'); }
 if (isset($_GET['telegram'])) {
     telegram_notify("🧾 <b>Receipt #{$pay['id']}</b>\nPatient: {$pay['pname']}\nAmount: " . money($pay['amount']) . "\nDate: {$pay['created_at']}", null, null, 'receipt');

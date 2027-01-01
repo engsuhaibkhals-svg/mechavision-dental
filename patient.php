@@ -1,33 +1,71 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/telegram.php';
-require_login();
+$user = require_login(); $cid = clinic_id();
 $id = (int)($_GET['id'] ?? 0);
-$p = one("SELECT * FROM patients WHERE id=?", [$id]);
+$p = one("SELECT * FROM patients WHERE id=? AND clinic_id=?", [$id, $cid]);
 if (!$p) { http_response_code(404); exit('Patient not found'); }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     if (($_POST['action'] ?? '') === 'update') {
-        q("UPDATE patients SET name=?, phone=?, email=?, age=?, gender=?, address=?, allergies=?, medical_notes=? WHERE id=?",
+        q("UPDATE patients SET name=?, phone=?, email=?, age=?, gender=?, address=?, allergies=?, medical_notes=? WHERE id=? AND clinic_id=?",
           [$_POST['name'], $_POST['phone'], $_POST['email'], (int)$_POST['age'] ?: null, $_POST['gender'],
-           $_POST['address'], $_POST['allergies'], $_POST['medical_notes'], $id]);
+           $_POST['address'], $_POST['allergies'], $_POST['medical_notes'], $id, $cid]);
         log_activity('patient_updated', $_POST['name']); flash(t('saved'));
     }
     if (($_POST['action'] ?? '') === 'treatment') {
-        $svc = one("SELECT * FROM services WHERE id=?", [(int)$_POST['service_id']]);
+        $svc = one("SELECT * FROM services WHERE id=? AND clinic_id=?", [(int)$_POST['service_id'], $cid]);
         $price = $_POST['price'] !== '' ? (float)$_POST['price'] : (float)($svc['price'] ?? 0);
-        q("INSERT INTO treatments (patient_id, doctor_id, service_id, tooth_number, description, price) VALUES (?,?,?,?,?,?)",
-          [$id, (int)$_POST['doctor_id'] ?: null, (int)$_POST['service_id'] ?: null,
+        q("INSERT INTO treatments (clinic_id, patient_id, doctor_id, service_id, tooth_number, description, price) VALUES (?,?,?,?,?,?,?)",
+          [$cid, $id, (int)$_POST['doctor_id'] ?: null, (int)$_POST['service_id'] ?: null,
            (int)$_POST['tooth_number'] ?: null, $_POST['description'] ?? '', $price]);
         log_activity('treatment_added', "{$p['name']} " . money($price)); flash(t('saved'));
     }
     if (($_POST['action'] ?? '') === 'payment') {
-        q("INSERT INTO payments (patient_id, amount, method, notes) VALUES (?,?,?,?)",
-          [$id, (float)$_POST['amount'], $_POST['method'] ?? 'cash', $_POST['notes'] ?? '']);
+        q("INSERT INTO payments (clinic_id, patient_id, amount, method, notes) VALUES (?,?,?,?,?)",
+          [$cid, $id, (float)$_POST['amount'], $_POST['method'] ?? 'cash', $_POST['notes'] ?? '']);
         $payId = (int)db()->lastInsertId();
         log_activity('payment_recorded', "{$p['name']} " . money($_POST['amount']));
         telegram_notify("💰 <b>Payment received</b>\nPatient: {$p['name']}\nAmount: " . money($_POST['amount']) . "\nReceipt: #$payId", null, null, 'payment');
         flash(t('saved'));
+    }
+    if (($_POST['action'] ?? '') === 'upload') {
+        $f = $_FILES['file'] ?? null;
+        $maxBytes = 10 * 1024 * 1024;
+        $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',
+                    'image/gif' => 'gif', 'application/pdf' => 'pdf'];
+        if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            flash(t('fill_required'));
+        } elseif (($f['error'] ?? 0) !== UPLOAD_ERR_OK || (int)$f['size'] > $maxBytes) {
+            flash(t('file_too_large'));
+        } else {
+            $mime = function_exists('mime_content_type') ? (string)mime_content_type($f['tmp_name']) : '';
+            if (!isset($allowed[$mime])) {
+                flash(t('file_type_not_allowed'));
+            } else {
+                $dir = __DIR__ . '/uploads/patients';
+                if (!is_dir($dir)) mkdir($dir, 0775, true);
+                $stored = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
+                if (move_uploaded_file($f['tmp_name'], $dir . '/' . $stored)) {
+                    q("INSERT INTO patient_uploads (clinic_id, patient_id, original_name, stored_name, mime, size_bytes, kind, uploaded_by)
+                       VALUES (?,?,?,?,?,?,?,?)",
+                      [$cid, $id, basename((string)$f['name']), $stored, $mime, (int)$f['size'],
+                       $mime === 'application/pdf' ? 'pdf' : 'image', $user['id']]);
+                    log_activity('patient_upload', "{$p['name']} {$f['name']}"); flash(t('saved'));
+                } else flash(t('file_type_not_allowed'));
+            }
+        }
+    }
+    if (($_POST['action'] ?? '') === 'upload_delete') {
+        if (!in_array($user['role'], ['owner', 'doctor'], true)) { http_response_code(403); exit('Forbidden'); }
+        $up = one("SELECT * FROM patient_uploads WHERE id=? AND patient_id=? AND clinic_id=?",
+                  [(int)$_POST['upload_id'], $id, $cid]);
+        if ($up) {
+            $path = __DIR__ . '/uploads/patients/' . basename((string)$up['stored_name']);
+            if (is_file($path)) unlink($path);
+            q("DELETE FROM patient_uploads WHERE id=? AND clinic_id=?", [$up['id'], $cid]);
+            log_activity('patient_upload_deleted', "{$p['name']} {$up['original_name']}"); flash(t('deleted'));
+        }
     }
     redirect('patient.php?id=' . $id);
 }
@@ -37,8 +75,13 @@ $treatments = all_rows("SELECT tr.*, s.name sname, d.name dname FROM treatments 
 $payments = all_rows("SELECT * FROM payments WHERE patient_id=? ORDER BY created_at DESC", [$id]);
 $totalTreat = array_sum(array_column($treatments, 'price'));
 $totalPaid = array_sum(array_column($payments, 'amount'));
-$doctors = all_rows("SELECT id,name FROM doctors WHERE active=1");
-$services = all_rows("SELECT id,name,price FROM services WHERE active=1");
+$doctors = all_rows("SELECT id,name FROM doctors WHERE clinic_id=? AND active=1", [$cid]);
+$services = all_rows("SELECT id,name,price FROM services WHERE clinic_id=? AND active=1", [$cid]);
+$uploads = []; $patientPlans = []; $patientRx = [];
+try { $uploads = all_rows("SELECT * FROM patient_uploads WHERE patient_id=? AND clinic_id=? ORDER BY id DESC", [$id, $cid]); } catch (Throwable $e) {}
+try { $patientPlans = all_rows("SELECT * FROM treatment_plans WHERE patient_id=? AND clinic_id=? ORDER BY id DESC", [$id, $cid]); } catch (Throwable $e) {}
+try { $patientRx = all_rows("SELECT rx.*, d.name dname FROM prescriptions rx LEFT JOIN doctors d ON d.id=rx.doctor_id
+                             WHERE rx.patient_id=? AND rx.clinic_id=? ORDER BY rx.id DESC", [$id, $cid]); } catch (Throwable $e) {}
 $pageTitle = t('patient_file') . ' — ' . $p['name']; require __DIR__ . '/includes/header.php';
 ?>
 <div class="grid two">
@@ -109,5 +152,47 @@ $pageTitle = t('patient_file') . ' — ' . $p['name']; require __DIR__ . '/inclu
 <option value="cash"><?= e(t('cash')) ?></option><option value="card"><?= e(t('card')) ?></option><option value="transfer"><?= e(t('transfer')) ?></option></select>
 <label><?= e(t('notes')) ?></label><input name="notes">
 <button class="btn"><?= e(t('record_payment')) ?> 💰</button></form></div>
+</div>
+<div class="grid two" style="margin-top:18px">
+<div class="card"><h3>🩻 <?= e(t('uploads')) ?></h3>
+<?php if (!$uploads): ?><?= empty_state('🩻') ?><?php endif; ?>
+<div class="gallery">
+<?php foreach ($uploads as $up): ?>
+<figure>
+<?php if ($up['kind'] === 'pdf'): ?><a href="upload-view.php?id=<?= $up['id'] ?>" target="_blank"><div class="pdf-thumb">📄</div></a>
+<?php else: ?><a href="upload-view.php?id=<?= $up['id'] ?>" target="_blank"><img src="upload-view.php?id=<?= $up['id'] ?>" alt="<?= e($up['original_name']) ?>" loading="lazy"></a><?php endif; ?>
+<figcaption><b><?= e($up['original_name']) ?></b><br><span class="muted"><?= e(substr($up['created_at'],0,10)) ?> · <?= e(number_format($up['size_bytes']/1024)) ?> KB</span><br>
+<a class="btn ghost sm" href="upload-view.php?id=<?= $up['id'] ?>" target="_blank">👁️ <?= e(t('view')) ?></a>
+<?php if (in_array($user['role'], ['owner','doctor'], true)): ?>
+<form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="upload_delete">
+<input type="hidden" name="upload_id" value="<?= $up['id'] ?>">
+<button class="btn red sm" data-confirm="<?= e(t('confirm_delete')) ?>"><?= e(t('delete')) ?></button></form><?php endif; ?>
+</figcaption></figure>
+<?php endforeach; ?></div>
+<form method="post" enctype="multipart/form-data" style="margin-top:14px"><?= csrf_field() ?>
+<input type="hidden" name="action" value="upload">
+<label><?= e(t('upload_file')) ?></label>
+<input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" required>
+<p class="muted"><?= e(t('upload_hint')) ?></p>
+<button class="btn">⬆️ <?= e(t('upload_file')) ?></button></form></div>
+
+<div class="card"><h3>🗂️ <?= e(t('plans')) ?>
+<a class="btn ghost sm" style="float:inline-end" href="plans.php?patient=<?= $id ?>"><?= e(t('view_all')) ?></a></h3>
+<?php if (!$patientPlans): ?><?= empty_state('🗂️') ?><?php endif; ?>
+<?php foreach ($patientPlans as $plan): $st = plan_stats($plan); ?>
+<div style="border-bottom:1px dashed var(--border);padding:10px 0">
+<b><?= e($plan['title']) ?></b> <span class="muted"><?= $st['sessions_done'] ?>/<?= $st['sessions_total'] ?> <?= e(t('session')) ?></span>
+<div class="balance-bar"><i style="width:<?= $st['progress'] ?>%"></i></div>
+<span class="muted"><?= e(t('total_price')) ?> <?= money($plan['total_price']) ?> · <?= e(t('paid')) ?> <?= money($st['paid']) ?> ·
+<?= e(t('remaining')) ?> <?= money($st['remaining']) ?></span></div>
+<?php endforeach; ?>
+<h3 style="margin-top:22px">💊 <?= e(t('prescriptions')) ?>
+<a class="btn ghost sm" style="float:inline-end" href="prescriptions.php?patient=<?= $id ?>"><?= e(t('new_prescription')) ?></a></h3>
+<?php if (!$patientRx): ?><?= empty_state('💊') ?><?php endif; ?>
+<table><tr><th><?= e(t('date')) ?></th><th><?= e(t('doctor')) ?></th><th><?= e(t('diagnosis')) ?></th><th></th></tr>
+<?php foreach ($patientRx as $rx): ?><tr><td><?= e(substr($rx['created_at'],0,10)) ?></td><td><?= e($rx['dname']) ?></td>
+<td><?= e($rx['diagnosis']) ?></td>
+<td><a class="btn ghost sm" target="_blank" href="prescription-print.php?id=<?= $rx['id'] ?>">🖨️ <?= e(t('print')) ?></a></td></tr><?php endforeach; ?>
+</table></div>
 </div>
 <?php require __DIR__ . '/includes/footer.php'; ?>

@@ -31,8 +31,19 @@ function money($n): string { return number_format((float)$n) . ' ' . setting('cu
 function flash(string $msg): void { $_SESSION['flash'] = $msg; }
 function redirect(string $url): void { header('Location: ' . $url); exit; }
 function log_activity(string $action, string $details = ''): void {
-    try { q("INSERT INTO activity_log (user_id, action, details) VALUES (?,?,?)",
-        [$_SESSION['uid'] ?? null, $action, $details]); } catch (Throwable $e) {}
+    try {
+        $cid = null;
+        if (!empty($_SESSION['uid'])) {
+            $u = one("SELECT clinic_id, role FROM users WHERE id=?", [$_SESSION['uid']]);
+            $cid = ($u && $u['role'] === 'superadmin' && !empty($_SESSION['active_clinic']))
+                ? (int)$_SESSION['active_clinic'] : ((int)($u['clinic_id'] ?? 0) ?: null);
+        }
+        q("INSERT INTO activity_log (user_id, clinic_id, action, details) VALUES (?,?,?,?)",
+          [$_SESSION['uid'] ?? null, $cid, $action, $details]);
+    } catch (Throwable $e) {
+        try { q("INSERT INTO activity_log (user_id, action, details) VALUES (?,?,?)",
+            [$_SESSION['uid'] ?? null, $action, $details]); } catch (Throwable $e2) {}
+    }
 }
 function current_user(): ?array {
     if (empty($_SESSION['uid'])) return null;
@@ -41,6 +52,22 @@ function current_user(): ?array {
 function require_login(): array {
     $u = current_user();
     if (!$u) redirect('login.php');
+    // Suspended/archived clinic: its users are blocked (superadmin never is).
+    if (($u['role'] ?? '') !== 'superadmin') {
+        try {
+            $cl = one("SELECT status FROM clinics WHERE id=?", [(int)($u['clinic_id'] ?? 1)]);
+            if ($cl && in_array($cl['status'] ?? 'active', ['suspended','archived'], true)
+                && basename($_SERVER['SCRIPT_NAME']) !== 'logout.php') {
+                http_response_code(403);
+                exit('<!DOCTYPE html><html lang="' . lang() . '" dir="' . dir_attr() . '"><head><meta charset="UTF-8">'
+                   . '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                   . '<link rel="stylesheet" href="assets/css/style.css"></head><body>'
+                   . '<div class="login-wrap"><div class="card login-card"><div style="font-size:52px">⛔</div>'
+                   . '<h2>' . e(t('suspended')) . '</h2><p class="muted">' . e(t('clinic_suspended_msg')) . '</p>'
+                   . '<a class="btn red" href="logout.php">' . e(t('logout')) . '</a></div></div></body></html>');
+            }
+        } catch (Throwable $e) {}
+    }
     if (!empty($u['must_change_password']) && basename($_SERVER['SCRIPT_NAME']) !== 'change-password.php') {
         redirect('change-password.php');
     }
@@ -48,7 +75,9 @@ function require_login(): array {
 }
 function require_role(array $roles): array {
     $u = require_login();
-    if (!in_array($u['role'], $roles, true)) { http_response_code(403); exit('Forbidden'); }
+    if (($u['role'] ?? '') !== 'superadmin' && !in_array($u['role'], $roles, true)) {
+        http_response_code(403); exit('Forbidden');
+    }
     return $u;
 }
 function avatar_initials(string $name): string {
@@ -75,7 +104,7 @@ function patient_balance(int $patientId): float {
 function clinic_id(): int {
     $u = current_user();
     if (!$u) return (int)($_SESSION['active_clinic'] ?? 1) ?: 1;
-    if (($u['role'] ?? '') === 'owner' && !empty($_SESSION['active_clinic'])) {
+    if (in_array($u['role'] ?? '', ['owner','superadmin'], true) && !empty($_SESSION['active_clinic'])) {
         return (int)$_SESSION['active_clinic'];
     }
     return (int)($u['clinic_id'] ?? 1) ?: 1;
@@ -85,8 +114,11 @@ function active_clinic(): ?array {
     catch (Throwable $e) { return null; }
 }
 function all_clinics(): array {
-    try { return all_rows("SELECT * FROM clinics WHERE active=1 ORDER BY id"); }
-    catch (Throwable $e) { return []; }
+    try { return all_rows("SELECT * FROM clinics WHERE active=1 AND status<>'archived' ORDER BY id"); }
+    catch (Throwable $e) {
+        try { return all_rows("SELECT * FROM clinics WHERE active=1 ORDER BY id"); }
+        catch (Throwable $e2) { return []; }
+    }
 }
 function whatsapp_link(string $phone, string $text = ''): string {
     $digits = preg_replace('/\D/', '', $phone);
